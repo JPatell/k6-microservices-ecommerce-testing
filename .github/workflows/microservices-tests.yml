@@ -1,0 +1,128 @@
+name: Microservices Tests
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      test_type:
+        description: 'Test type to run'
+        required: true
+        default: 'health'
+        type: choice
+        options:
+          - health
+          - dependencies
+          - flows
+          - load
+          - stress
+          - all
+
+jobs:
+  setup-boutique:
+    runs-on: ubuntu-latest
+    services:
+      boutique:
+        image: gcr.io/google-samples/microservices-demo/frontend:latest
+        ports:
+          - 8080:8080
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Clone Online Boutique
+        run: |
+          git clone --depth 1 https://github.com/GoogleCloudPlatform/microservices-demo.git
+          
+      - name: Start Online Boutique
+        run: |
+          cd microservices-demo
+          docker compose up -d
+          echo "Waiting for services to be ready..."
+          sleep 120  # Wait 2 minutes for all services
+          
+      - name: Verify Services
+        run: |
+          curl -f http://localhost:8080/_healthz || echo "Frontend not ready"
+          curl -f http://localhost:8080/ || echo "Home page not ready"
+
+  health-check:
+    needs: setup-boutique
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Install k6
+        run: |
+          sudo gpg -k
+          sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+          sudo apt-get update
+          sudo apt-get install k6
+
+      - name: Run Health Checks
+        run: k6 run tests/services/health-check.js
+        continue-on-error: true
+
+      - name: Upload Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: health-check-results
+          path: reports/
+
+  flow-tests:
+    needs: health-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Install k6
+        run: |
+          sudo gpg -k
+          sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+          sudo apt-get update
+          sudo apt-get install k6
+
+      - name: Run Dependencies Test
+        run: k6 run tests/services/dependencies-test.js
+        continue-on-error: true
+
+      - name: Run User Journey Tests
+        run: k6 run tests/flows/user-journeys.js
+        continue-on-error: true
+
+      - name: Upload Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flow-test-results
+          path: reports/
+
+  load-test:
+    needs: flow-tests
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && (github.event.inputs.test_type == 'load' || github.event.inputs.test_type == 'all')
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Install k6
+        run: |
+          sudo gpg -k
+          sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+          sudo apt-get update
+          sudo apt-get install k6
+
+      - name: Run Load Test
+        run: k6 run tests/performance/load-test.js
+        continue-on-error: true
+
+      - name: Upload Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: load-test-results
+          path: reports/

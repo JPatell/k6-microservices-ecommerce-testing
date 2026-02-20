@@ -1,0 +1,32 @@
+{
+  "name": "k6-microservices-ecommerce-testing",
+  "version": "1.0.0",
+  "description": "Microservices testing framework for Google Online Boutique using k6",
+  "author": "Jay Patel",
+  "license": "MIT",
+  "scripts": {
+    "test:health": "k6 run tests/services/health-check.js",
+    "test:dependencies": "k6 run tests/services/dependencies-test.js",
+    "test:flows": "k6 run tests/flows/user-journeys.js",
+    "test:load": "k6 run tests/performance/load-test.js",
+    "test:stress": "k6 run tests/performance/stress-test.js",
+    "test:spike": "k6 run tests/performance/spike-test.js",
+    "test:all": "npm run test:health && npm run test:dependencies && npm run test:flows",
+    "test:perf": "npm run test:load && npm run test:stress && npm run test:spike",
+    "setup": "git clone https://github.com/GoogleCloudPlatform/microservices-demo.git && cd microservices-demo && docker compose up -d"
+  },
+  "keywords": [
+    "k6",
+    "microservices",
+    "performance-testing",
+    "google-online-boutique",
+    "load-testing",
+    "e-commerce",
+    "grpc",
+    "integration-testing"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JPatell/k6-microservices-ecommerce-testing"
+  }
+}
